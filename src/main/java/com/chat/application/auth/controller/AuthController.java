@@ -10,12 +10,14 @@ import com.chat.application.auth.dto.response.RegisterResponse;
 import com.chat.application.auth.dto.response.SendOtpResponse;
 import com.chat.application.auth.dto.response.VerifyRegistrationOtpResponse;
 
-import com.chat.application.auth.service.LoginService;
-import com.chat.application.auth.service.RefreshTokenCookieService;
-import com.chat.application.auth.service.RefreshTokenService;
-import com.chat.application.auth.service.RegistrationService;
+import com.chat.application.auth.service.*;
 
 import com.chat.application.auth.service.result.LoginResult;
+import com.chat.application.auth.service.result.RefreshResult;
+import com.chat.application.common.exception.ApiException;
+import com.chat.application.common.exception.ErrorCode;
+import com.chat.application.config.properties.RefreshTokenProperties;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
@@ -41,6 +43,12 @@ public class AuthController {
     private final LoginService loginService;
 
     private final RefreshTokenCookieService refreshTokenCookieService;
+
+    private final RefreshRotationService refreshRotationService;
+
+    private final RefreshTokenProperties refreshTokenProperties;
+
+    private final LogoutService logoutService;
 
     @PostMapping("/register/send-otp")
     public ResponseEntity<SendOtpResponse> sendRegistrationOtp(
@@ -102,5 +110,84 @@ public class AuthController {
                         "no-store"
                 )
                 .body(result.authResponse());
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(
+            HttpServletRequest request
+    ) {
+
+        String rawToken = extractRefreshToken(request);
+
+        RefreshResult result = refreshRotationService
+                .rotate(rawToken)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.INVALID_REFRESH_TOKEN
+                ));
+
+        ResponseCookie refreshCookie =
+                refreshTokenCookieService.createCookie(
+                        result.refreshToken()
+                );
+
+        return ResponseEntity.ok()
+                .header(
+                        HttpHeaders.SET_COOKIE,
+                        refreshCookie.toString()
+                )
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(result.authResponse());
+    }
+
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            HttpServletRequest request
+    ) {
+
+        String rawToken = extractRefreshToken(request);
+
+        logoutService.logout(rawToken);
+
+        ResponseCookie clearCookie =
+                refreshTokenCookieService.clearCookie();
+
+        return ResponseEntity.noContent()
+                .header(
+                        HttpHeaders.SET_COOKIE,
+                        clearCookie.toString()
+                )
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .build();
+    }
+
+    private String extractRefreshToken(
+            HttpServletRequest request
+    ) {
+
+        Cookie[] cookies = request.getCookies();
+
+        if (cookies == null) {
+            return null;
+        }
+
+        String cookieName =
+                refreshTokenProperties.cookieName();
+
+        String refreshToken = null;
+
+        for (Cookie cookie : cookies) {
+
+            if (cookieName.equals(cookie.getName())) {
+
+                if (refreshToken != null) {
+                    return null;
+                }
+
+                refreshToken = cookie.getValue();
+            }
+        }
+
+        return refreshToken;
     }
 }
