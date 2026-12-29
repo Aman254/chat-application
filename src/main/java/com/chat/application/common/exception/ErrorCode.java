@@ -96,6 +96,20 @@ public enum ErrorCode {
     EMAIL_DELIVERY_FAILED(
             HttpStatus.SERVICE_UNAVAILABLE,
             "Unable to send email. Please try again later."
+    ),
+    SELF_CONVERSATION_NOT_ALLOWED(
+            HttpStatus.BAD_REQUEST,
+            "You cannot start a conversation with yourself."
+    ),
+
+    RECIPIENT_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "The requested recipient was not found."
+    ),
+
+    CONVERSATION_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "The requested conversation was not found."
     );
 
     private final HttpStatus status;
