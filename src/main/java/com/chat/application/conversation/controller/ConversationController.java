@@ -13,6 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -38,5 +39,18 @@ public class ConversationController {
                 );
 
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping
+    public ResponseEntity<List<ConversationResponse>> getConversations(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+
+        UUID currentUserId =
+                UUID.fromString(jwt.getSubject());
+
+        return ResponseEntity.ok(
+                conversationService.getConversations(currentUserId)
+        );
     }
 }

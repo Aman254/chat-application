@@ -21,6 +21,7 @@ import com.chat.application.user.entity.User;
 import com.chat.application.user.enums.UserStatus;
 import com.chat.application.user.repository.UserRepository;
 
+import com.chat.application.user.service.UserAccessService;
 import jakarta.persistence.EntityManager;
 
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -45,6 +47,8 @@ public class ConversationService {
 
     private final EntityManager entityManager;
 
+    private final UserAccessService userAccessService;
+
     @Transactional
     public ConversationResponse createDirectConversation(
             UUID currentUserId,
@@ -53,7 +57,7 @@ public class ConversationService {
 
         UUID recipientId = request.recipientId();
 
-        User currentUser = requireActiveUser(currentUserId);
+        User currentUser = userAccessService.requireActiveUser(currentUserId);
 
         if (currentUserId.equals(recipientId)) {
             throw new ApiException(
@@ -123,6 +127,38 @@ public class ConversationService {
         return toResponse(savedConversation, recipient);
     }
 
+    @Transactional(readOnly = true)
+    public List<ConversationResponse> getConversations(
+            UUID currentUserId
+    ) {
+
+        userAccessService.requireActiveUser(currentUserId);
+
+        List<DirectConversation> directConversations =
+                directConversationRepository
+                        .findAllByParticipantId(currentUserId);
+
+        return directConversations.stream()
+                .map(directConversation -> {
+
+                    User participant =
+                            directConversation.getUserOne()
+                                    .getId()
+                                    .equals(currentUserId)
+
+                                    ? directConversation.getUserTwo()
+
+                                    : directConversation.getUserOne();
+
+                    return toResponse(
+                            directConversation.getConversation(),
+                            participant
+                    );
+
+                })
+                .toList();
+    }
+
     private void createMembership(
             Conversation conversation,
             User user
@@ -145,27 +181,6 @@ public class ConversationService {
         entityManager.persist(member);
     }
 
-    private User requireActiveUser(UUID userId) {
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new ApiException(ErrorCode.UNAUTHORIZED)
-                );
-
-        if (user.getStatus() == UserStatus.INACTIVE) {
-            throw new ApiException(ErrorCode.ACCOUNT_INACTIVE);
-        }
-
-        if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new ApiException(ErrorCode.ACCOUNT_SUSPENDED);
-        }
-
-        if (!user.isEmailVerified()) {
-            throw new ApiException(ErrorCode.EMAIL_NOT_VERIFIED);
-        }
-
-        return user;
-    }
 
     private User requireRecipient(UUID recipientId) {
 
