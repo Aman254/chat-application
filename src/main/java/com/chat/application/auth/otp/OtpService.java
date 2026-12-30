@@ -23,8 +23,18 @@ public class OtpService {
             OtpPurpose purpose,
             String ipAddress
     ) {
+        sendOtp(email, purpose, ipAddress, true);
+    }
 
-        String normalizedEmail = EmailNormalizer.normalize(email);
+    public void sendOtp(
+            String email,
+            OtpPurpose purpose,
+            String ipAddress,
+            boolean deliverEmail
+    ) {
+
+        String normalizedEmail =
+                EmailNormalizer.normalize(email);
 
         String otp = otpGenerator.generate();
 
@@ -42,25 +52,30 @@ public class OtpService {
         );
 
         switch (result) {
+
             case SUCCESS -> {
-                // Continue to email delivery
+                // Continue
             }
 
             case COOLDOWN_ACTIVE -> throw new ApiException(
                     ErrorCode.RATE_LIMIT_EXCEEDED,
                     "Please wait before requesting another code."
             );
+
             case EMAIL_RATE_LIMIT_EXCEEDED,
                  IP_RATE_LIMIT_EXCEEDED -> throw new ApiException(
                     ErrorCode.RATE_LIMIT_EXCEEDED
             );
         }
 
-        emailService.sendEmail(
-                normalizedEmail,
-                getSubject(purpose),
-                buildEmailHtml(otp, purpose)
-        );
+        if (deliverEmail) {
+
+            emailService.sendEmail(
+                    normalizedEmail,
+                    getSubject(purpose),
+                    buildEmailHtml(otp, purpose)
+            );
+        }
     }
 
     public void verifyOtp(

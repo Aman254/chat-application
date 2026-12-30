@@ -9,6 +9,12 @@ import com.chat.application.auth.dto.response.AuthResponse;
 import com.chat.application.auth.dto.response.RegisterResponse;
 import com.chat.application.auth.dto.response.SendOtpResponse;
 import com.chat.application.auth.dto.response.VerifyRegistrationOtpResponse;
+import com.chat.application.auth.dto.request.ForgotPasswordRequest;
+import com.chat.application.auth.dto.request.VerifyPasswordResetOtpRequest;
+import com.chat.application.auth.dto.request.ResetPasswordRequest;
+
+import com.chat.application.auth.dto.response.VerifyPasswordResetOtpResponse;
+import com.chat.application.auth.dto.response.ResetPasswordResponse;
 
 import com.chat.application.auth.service.*;
 
@@ -49,6 +55,8 @@ public class AuthController {
     private final RefreshTokenProperties refreshTokenProperties;
 
     private final LogoutService logoutService;
+
+    private final PasswordResetService passwordResetService;
 
     @PostMapping("/register/send-otp")
     public ResponseEntity<SendOtpResponse> sendRegistrationOtp(
@@ -159,6 +167,61 @@ public class AuthController {
                 )
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .build();
+    }
+
+    @PostMapping("/password/forgot")
+    public ResponseEntity<SendOtpResponse> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request,
+            HttpServletRequest servletRequest
+    ) {
+
+        String ipAddress = servletRequest.getRemoteAddr();
+
+        SendOtpResponse response =
+                passwordResetService.sendOtp(
+                        request,
+                        ipAddress
+                );
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(response);
+    }
+
+    @PostMapping("/password/verify-otp")
+    public ResponseEntity<VerifyPasswordResetOtpResponse> verifyPasswordResetOtp(
+            @Valid @RequestBody VerifyPasswordResetOtpRequest request
+    ) {
+
+        VerifyPasswordResetOtpResponse response =
+                passwordResetService.verifyOtp(request);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(response);
+    }
+
+    @PostMapping("/password/reset")
+    public ResponseEntity<ResetPasswordResponse> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request
+    ) {
+
+        ResetPasswordResponse response =
+                passwordResetService.resetPassword(request);
+
+        ResponseCookie clearCookie =
+                refreshTokenCookieService.clearCookie();
+
+        return ResponseEntity.ok()
+                .header(
+                        HttpHeaders.SET_COOKIE,
+                        clearCookie.toString()
+                )
+                .header(
+                        HttpHeaders.CACHE_CONTROL,
+                        "no-store"
+                )
+                .body(response);
     }
 
     private String extractRefreshToken(
