@@ -6,14 +6,18 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record ConversationResponse(
+
         UUID id,
 
         ConversationType type,
 
         ConversationParticipantResponse participant,
 
+        LastMessageResponse lastMessage,
+
         Instant createdAt,
 
         Instant updatedAt
+
 ) {
 }

@@ -6,6 +6,7 @@ import com.chat.application.common.exception.ErrorCode;
 import com.chat.application.conversation.dto.request.CreateDirectConversationRequest;
 import com.chat.application.conversation.dto.response.ConversationParticipantResponse;
 import com.chat.application.conversation.dto.response.ConversationResponse;
+import com.chat.application.conversation.dto.response.LastMessageResponse;
 
 import com.chat.application.conversation.entity.Conversation;
 import com.chat.application.conversation.entity.ConversationMember;
@@ -17,11 +18,14 @@ import com.chat.application.conversation.locking.DirectConversationLock;
 import com.chat.application.conversation.repository.ConversationRepository;
 import com.chat.application.conversation.repository.DirectConversationRepository;
 
+import com.chat.application.message.entity.Message;
+import com.chat.application.message.repository.MessageRepository;
+
 import com.chat.application.user.entity.User;
 import com.chat.application.user.enums.UserStatus;
 import com.chat.application.user.repository.UserRepository;
-
 import com.chat.application.user.service.UserAccessService;
+
 import jakarta.persistence.EntityManager;
 
 import lombok.RequiredArgsConstructor;
@@ -29,9 +33,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Optional;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -42,6 +49,8 @@ public class ConversationService {
     private final DirectConversationRepository directConversationRepository;
 
     private final UserRepository userRepository;
+
+    private final MessageRepository messageRepository;
 
     private final DirectConversationLock directConversationLock;
 
@@ -57,7 +66,8 @@ public class ConversationService {
 
         UUID recipientId = request.recipientId();
 
-        User currentUser = userAccessService.requireActiveUser(currentUserId);
+        User currentUser =
+                userAccessService.requireActiveUser(currentUserId);
 
         if (currentUserId.equals(recipientId)) {
             throw new ApiException(
@@ -92,9 +102,22 @@ public class ConversationService {
 
         if (existingConversation.isPresent()) {
 
+            Conversation conversation =
+                    existingConversation.get().getConversation();
+
+            Message lastMessage =
+                    messageRepository.findLatestMessages(
+                                    conversation.getId(),
+                                    1
+                            )
+                            .stream()
+                            .findFirst()
+                            .orElse(null);
+
             return toResponse(
-                    existingConversation.get().getConversation(),
-                    recipient
+                    conversation,
+                    recipient,
+                    lastMessage
             );
         }
 
@@ -138,6 +161,27 @@ public class ConversationService {
                 directConversationRepository
                         .findAllByParticipantId(currentUserId);
 
+        if (directConversations.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> conversationIds =
+                directConversations.stream()
+                        .map(dc -> dc.getConversation().getId())
+                        .toList();
+
+        Map<UUID, Message> latestMessages =
+                messageRepository
+                        .findLatestMessagesByConversationIds(
+                                conversationIds
+                        )
+                        .stream()
+                        .collect(Collectors.toMap(
+                                message ->
+                                        message.getConversation().getId(),
+                                Function.identity()
+                        ));
+
         return directConversations.stream()
                 .map(directConversation -> {
 
@@ -150,9 +194,16 @@ public class ConversationService {
 
                                     : directConversation.getUserOne();
 
+                    Conversation conversation =
+                            directConversation.getConversation();
+
+                    Message lastMessage =
+                            latestMessages.get(conversation.getId());
+
                     return toResponse(
-                            directConversation.getConversation(),
-                            participant
+                            conversation,
+                            participant,
+                            lastMessage
                     );
 
                 })
@@ -181,7 +232,6 @@ public class ConversationService {
         entityManager.persist(member);
     }
 
-
     private User requireRecipient(UUID recipientId) {
 
         return userRepository.findById(recipientId)
@@ -201,6 +251,19 @@ public class ConversationService {
             User participant
     ) {
 
+        return toResponse(
+                conversation,
+                participant,
+                null
+        );
+    }
+
+    private ConversationResponse toResponse(
+            Conversation conversation,
+            User participant,
+            Message lastMessage
+    ) {
+
         ConversationParticipantResponse participantResponse =
                 new ConversationParticipantResponse(
                         participant.getId(),
@@ -208,10 +271,23 @@ public class ConversationService {
                         participant.getAvatarUrl()
                 );
 
+        LastMessageResponse lastMessageResponse =
+                lastMessage == null
+
+                        ? null
+
+                        : new LastMessageResponse(
+                        lastMessage.getId(),
+                        lastMessage.getSender().getId(),
+                        lastMessage.getContent(),
+                        lastMessage.getCreatedAt()
+                );
+
         return new ConversationResponse(
                 conversation.getId(),
                 conversation.getType(),
                 participantResponse,
+                lastMessageResponse,
                 conversation.getCreatedAt(),
                 conversation.getUpdatedAt()
         );

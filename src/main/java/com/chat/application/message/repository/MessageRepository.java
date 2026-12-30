@@ -52,4 +52,19 @@ public interface MessageRepository
             @Param("limit")
             int limit
     );
+
+    @Query(value = """
+            SELECT DISTINCT ON (m.conversation_id) m.*
+            FROM messages m
+            WHERE m.conversation_id IN (:conversationIds)
+            ORDER BY
+                m.conversation_id,
+                m.created_at DESC,
+                m.id DESC
+            """, nativeQuery = true)
+    List<Message> findLatestMessagesByConversationIds(
+
+            @Param("conversationIds")
+            List<UUID> conversationIds
+    );
 }
