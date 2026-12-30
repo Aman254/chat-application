@@ -106,7 +106,15 @@ public enum ErrorCode {
             HttpStatus.NOT_FOUND,
             "The requested recipient was not found."
     ),
+    INVALID_CURSOR(
+            HttpStatus.BAD_REQUEST,
+            "Invalid pagination cursor."
+    ),
 
+    INVALID_PAGE_SIZE(
+            HttpStatus.BAD_REQUEST,
+            "Page size must be between 1 and 100."
+    ),
     CONVERSATION_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "The requested conversation was not found."

@@ -3,6 +3,7 @@ package com.chat.application.message.controller;
 import com.chat.application.message.dto.request.SendMessageRequest;
 import com.chat.application.message.dto.response.MessageResponse;
 import com.chat.application.message.service.MessageService;
+import com.chat.application.message.dto.response.MessagePageResponse;
 
 import jakarta.validation.Valid;
 
@@ -43,5 +44,33 @@ public class MessageController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(response);
+    }
+
+    @GetMapping
+    public ResponseEntity<MessagePageResponse> getMessages(
+
+            @AuthenticationPrincipal Jwt jwt,
+
+            @PathVariable UUID conversationId,
+
+            @RequestParam(defaultValue = "30")
+            int limit,
+
+            @RequestParam(required = false)
+            String cursor
+    ) {
+
+        UUID currentUserId =
+                UUID.fromString(jwt.getSubject());
+
+        MessagePageResponse response =
+                messageService.getMessages(
+                        currentUserId,
+                        conversationId,
+                        limit,
+                        cursor
+                );
+
+        return ResponseEntity.ok(response);
     }
 }
