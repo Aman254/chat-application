@@ -3,6 +3,7 @@ package com.chat.application.message.service;
 import com.chat.application.common.exception.ApiException;
 import com.chat.application.common.exception.ErrorCode;
 import com.chat.application.conversation.entity.Conversation;
+import com.chat.application.conversation.repository.ConversationMemberRepository;
 import com.chat.application.conversation.repository.ConversationRepository;
 import com.chat.application.conversation.service.ConversationAccessService;
 
@@ -10,6 +11,7 @@ import com.chat.application.message.dto.request.SendMessageRequest;
 import com.chat.application.message.dto.response.MessagePageResponse;
 import com.chat.application.message.dto.response.MessageResponse;
 import com.chat.application.message.entity.Message;
+import com.chat.application.message.event.MessageCreatedEvent;
 import com.chat.application.message.pagination.MessageCursor;
 import com.chat.application.message.pagination.MessageCursorCodec;
 import com.chat.application.message.repository.MessageRepository;
@@ -19,6 +21,7 @@ import com.chat.application.user.service.UserAccessService;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +47,10 @@ public class MessageService {
 
     private static final int MAX_PAGE_SIZE = 100;
 
+    private final ApplicationEventPublisher eventPublisher;
+
+    private final ConversationMemberRepository conversationMemberRepository;
+
     @Transactional
     public MessageResponse sendMessage(
             UUID currentUserId,
@@ -52,9 +59,7 @@ public class MessageService {
     ) {
 
         User sender =
-                userAccessService.requireActiveUser(
-                        currentUserId
-                );
+                userAccessService.requireActiveUser(currentUserId);
 
         Conversation conversation =
                 conversationAccessService.requireMembership(
@@ -65,9 +70,7 @@ public class MessageService {
         Message message = new Message();
 
         message.setConversation(conversation);
-
         message.setSender(sender);
-
         message.setContent(request.content().strip());
 
         Message savedMessage =
@@ -78,7 +81,23 @@ public class MessageService {
                 savedMessage.getCreatedAt()
         );
 
-        return toResponse(savedMessage);
+        MessageResponse response = toResponse(savedMessage);
+
+        List<UUID> participantIds =
+                conversationMemberRepository
+                        .findAllByIdConversationId(conversationId)
+                        .stream()
+                        .map(member -> member.getId().getUserId())
+                        .toList();
+
+        eventPublisher.publishEvent(
+                new MessageCreatedEvent(
+                        response,
+                        participantIds
+                )
+        );
+
+        return response;
     }
 
     private MessageResponse toResponse(Message message) {
