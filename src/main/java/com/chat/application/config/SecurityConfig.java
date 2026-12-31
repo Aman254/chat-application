@@ -65,6 +65,8 @@ public class SecurityConfig {
                                 "/actuator/health"
                         ).permitAll()
 
+                        .requestMatchers(HttpMethod.GET, "/ws/chat").permitAll()
+
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/auth/register/send-otp",

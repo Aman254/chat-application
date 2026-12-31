@@ -53,6 +53,15 @@ public enum ErrorCode {
             HttpStatus.BAD_REQUEST,
             "Invalid verification code."
     ),
+    INVALID_WEBSOCKET_TICKET(
+            HttpStatus.UNAUTHORIZED,
+            "Invalid or expired WebSocket ticket."
+    ),
+
+    WEBSOCKET_TICKET_CREATION_FAILED(
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "Failed to create WebSocket ticket."
+    ),
     OTP_EXPIRED(
             HttpStatus.BAD_REQUEST,
             "Verification code had expired"
